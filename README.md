@@ -1,13 +1,13 @@
 # MySQL Performance Monitoring Solution
 ## Docker Compose Edition для Oracle Linux 9.6
 
-[![Prometheus](https://img.shields.io/badge/Prometheus-Latest-orange?logo=prometheus)](https://prometheus.io/)
+[![VictoriaMetrics](https://img.shields.io/badge/VictoriaMetrics-Latest-orange?logo=victoriametrics)](https://victoriametrics.com/)
 [![Grafana](https://img.shields.io/badge/Grafana-Latest-orange?logo=grafana)](https://grafana.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0.41-blue?logo=mysql)](https://www.mysql.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)](https://www.docker.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-> **Полное решение для мониторинга производительности MySQL с красивыми дашбордами и Telegram алертами**
+> **Полное решение для мониторинга производительности MySQL с VictoriaMetrics, красивыми дашбордами и Telegram алертами**
 
 ---
 
@@ -97,36 +97,40 @@ mysql-monitoring/
 ## 🏗️ Архитектура
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    МОНИТОРИНГ СЕРВЕР                        │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Prometheus  │  │   Grafana    │  │ Alertmanager │      │
-│  │    :9090     │  │    :3000     │  │    :9093     │      │
-│  └──────────────┘  └──────────────┘  └──────────────┘      │
-│         ▲                │                  │                │
-│         │                │                  │                │
-│         │                ▼                  ▼                │
-│         │         Визуализация         Telegram Bot         │
-│         │                                                    │
-└─────────┼────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│                       МОНИТОРИНГ СЕРВЕР                          │
+│  ┌────────────────┐  ┌──────────┐  ┌──────────────┐            │
+│  │ VictoriaMetrics│  │ vmalert  │  │   Grafana    │            │
+│  │     :8428      │  │  :8880   │  │    :3000     │            │
+│  └────────────────┘  └──────────┘  └──────────────┘            │
+│         ▲                │                  │                    │
+│         │                │                  │                    │
+│         │                ▼                  ▼                    │
+│         │         Alertmanager      Визуализация                │
+│         │            :9093                                       │
+│         │                │                                       │
+│         │                ▼                                       │
+│         │          Telegram Bot                                 │
+│         │                                                        │
+└─────────┼────────────────────────────────────────────────────────┘
           │
           │ Scrapes metrics every 15s
           │
-┌─────────▼────────────────────────────────────────────────────┐
-│                       MySQL СЕРВЕР                           │
-│  ┌──────────────────┐         ┌──────────────────┐          │
-│  │ mysqld_exporter  │         │  node_exporter   │          │
-│  │      :9104       │         │      :9100       │          │
-│  │                  │         │                  │          │
-│  │  MySQL метрики   │         │ Системные метрики│          │
-│  └──────────────────┘         └──────────────────┘          │
-│          ▲                             ▲                     │
-│          │                             │                     │
-│   ┌──────┴──────┐                     │                     │
-│   │    MySQL    │              System Resources             │
-│   │   Server    │                                            │
-│   └─────────────┘                                            │
-└──────────────────────────────────────────────────────────────┘
+┌─────────▼────────────────────────────────────────────────────────┐
+│                       MySQL СЕРВЕР                               │
+│  ┌──────────────────┐         ┌──────────────────┐              │
+│  │ mysqld_exporter  │         │  node_exporter   │              │
+│  │      :9104       │         │      :9100       │              │
+│  │                  │         │                  │              │
+│  │  MySQL метрики   │         │ Системные метрики│              │
+│  └──────────────────┘         └──────────────────┘              │
+│          ▲                             ▲                         │
+│          │                             │                         │
+│   ┌──────┴──────┐                     │                         │
+│   │    MySQL    │              System Resources                 │
+│   │   Server    │                                                │
+│   └─────────────┘                                                │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -159,7 +163,8 @@ mysql-monitoring/
 ### 🌐 После установки
 Замените `YOUR_SERVER` на IP вашего сервера:
 
-- **Prometheus:** http://YOUR_SERVER:9090
+- **VictoriaMetrics:** http://YOUR_SERVER:8428
+- **vmalert:** http://YOUR_SERVER:8880
 - **Grafana:** http://YOUR_SERVER:3000 (admin/admin)
 - **Alertmanager:** http://YOUR_SERVER:9093
 
@@ -243,7 +248,7 @@ sudo docker compose pull
 sudo docker compose up -d
 ```
 
-### Полезные PromQL запросы
+### Полезные запросы MetricsQL (совместим с PromQL)
 ```promql
 # Количество подключений
 mysql_global_status_threads_connected
@@ -259,7 +264,7 @@ rate(mysql_global_status_slow_queries[5m])
 
 # InnoDB Buffer Pool hit rate
 rate(mysql_global_status_innodb_buffer_pool_read_requests[5m]) /
-(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m]) + 
+(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m]) +
  rate(mysql_global_status_innodb_buffer_pool_reads[5m])) * 100
 
 # CPU usage
@@ -268,6 +273,8 @@ rate(mysql_global_status_innodb_buffer_pool_read_requests[5m]) /
 # Memory usage
 (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
 ```
+
+> **Примечание:** VictoriaMetrics полностью поддерживает PromQL и добавляет расширенный язык запросов MetricsQL с дополнительными функциями.
 
 ---
 
@@ -289,11 +296,11 @@ docker compose config
 1. Проверьте, что exporter запущен: `systemctl status mysqld_exporter`
 2. Проверьте доступность: `curl http://target-ip:9104/metrics`
 3. Проверьте firewall: `sudo firewall-cmd --list-ports`
-4. Проверьте IP в `prometheus/prometheus.yml`
+4. Проверьте IP в `victoriametrics/promscrape.yml`
 
 ### Grafana не показывает данные
-1. Проверьте Data Source: Configuration → Data Sources → Prometheus → Test
-2. Проверьте targets в Prometheus: http://your-server:9090/targets
+1. Проверьте Data Source: Configuration → Data Sources → VictoriaMetrics → Test
+2. Проверьте targets в VictoriaMetrics: http://your-server:8428/targets
 3. Проверьте временной диапазон в Grafana (Last 5 minutes)
 
 ### Алерты не приходят в Telegram
@@ -360,19 +367,28 @@ docker compose images
 ## 🤝 Поддержка
 
 ### 📚 Документация:
-- [Prometheus Documentation](https://prometheus.io/docs/)
+- [VictoriaMetrics Documentation](https://docs.victoriametrics.com/)
+- [VictoriaMetrics GitHub](https://github.com/VictoriaMetrics/VictoriaMetrics)
 - [Grafana Documentation](https://grafana.com/docs/)
 - [mysqld_exporter](https://github.com/prometheus/mysqld_exporter)
 - [node_exporter](https://github.com/prometheus/node_exporter)
 
 ### 🌐 Сообщество:
-- [Prometheus Slack](https://prometheus.io/community/)
+- [VictoriaMetrics Slack](https://slack.victoriametrics.com/)
 - [Grafana Community](https://community.grafana.com/)
 - [Grafana Dashboards](https://grafana.com/grafana/dashboards/)
 
 ---
 
 ## ⭐ Почему именно это решение?
+
+### VictoriaMetrics vs Prometheus:
+- ✅ **В 7 раз меньше RAM** - оптимизированное использование памяти
+- ✅ **В 7 раз меньше дискового пространства** - эффективное сжатие данных
+- ✅ **Быстрее запросы** - оптимизированный движок запросов
+- ✅ **Полная совместимость** - поддержка Prometheus API и PromQL
+- ✅ **Дополнительные возможности** - MetricsQL с расширенными функциями
+- ✅ **Легче масштабирование** - простая кластеризация
 
 ### Vs Zabbix:
 - ✅ **В 12 раз быстрее установка** (10 мин vs 2 часа)
@@ -395,10 +411,11 @@ docker compose images
 ### Мониторинг сервер:
 - [ ] Docker установлен
 - [ ] `setup_docker_monitoring.sh` выполнен
-- [ ] `prometheus/prometheus.yml` отредактирован (IP адрес)
+- [ ] `victoriametrics/promscrape.yml` отредактирован (IP адрес)
 - [ ] Firewall настроен
 - [ ] Контейнеры запущены
-- [ ] Prometheus доступен
+- [ ] VictoriaMetrics доступен
+- [ ] vmalert доступен
 - [ ] Grafana доступна
 
 ### MySQL сервер:

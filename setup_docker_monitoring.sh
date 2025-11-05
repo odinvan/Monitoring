@@ -2,7 +2,7 @@
 
 # MySQL Performance Monitoring Setup Script
 # Oracle Linux 9.6 + MySQL 8.0.41
-# Stack: Prometheus + Grafana + MySQL Exporter + Alertmanager + Node Exporter
+# Stack: VictoriaMetrics + Grafana + MySQL Exporter + vmalert + Node Exporter
 # Docker Compose решение
 
 set -e
@@ -14,9 +14,9 @@ echo ""
 
 # Variables
 INSTALL_DIR="/opt/monitoring/docker"
-PROMETHEUS_PORT=9090
+VICTORIAMETRICS_PORT=8428
+VMALERT_PORT=8880
 GRAFANA_PORT=3000
-ALERTMANAGER_PORT=9093
 NODE_EXPORTER_PORT=9100
 
 # Colors
@@ -47,7 +47,7 @@ fi
 print_info "Создание структуры директорий..."
 
 # Create directory structure
-mkdir -p ${INSTALL_DIR}/{prometheus/{rules,data},grafana/{provisioning/{datasources,dashboards},data},alertmanager/{data,templates}}
+mkdir -p ${INSTALL_DIR}/{victoriametrics/data,vmalert/{rules,templates},grafana/{provisioning/{datasources,dashboards},data},alertmanager/{data,templates}}
 
 print_success "Структура директорий создана"
 
@@ -62,30 +62,49 @@ networks:
     driver: bridge
 
 volumes:
-  prometheus_data:
+  victoriametrics_data:
   grafana_data:
   alertmanager_data:
 
 services:
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:latest
+    container_name: victoriametrics
     restart: unless-stopped
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
-      - ./prometheus/rules:/etc/prometheus/rules
-      - prometheus_data:/prometheus
+      - victoriametrics_data:/victoria-metrics-data
+      - ./victoriametrics/promscrape.yml:/etc/prometheus/prometheus.yml:ro
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=15d'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--web.enable-lifecycle'
+      - '--storageDataPath=/victoria-metrics-data'
+      - '--retentionPeriod=15d'
+      - '--httpListenAddr=:8428'
+      - '--promscrape.config=/etc/prometheus/prometheus.yml'
     ports:
-      - "9090:9090"
+      - "8428:8428"
     networks:
       - monitoring
+
+  vmalert:
+    image: victoriametrics/vmalert:latest
+    container_name: vmalert
+    restart: unless-stopped
+    volumes:
+      - ./vmalert/rules:/etc/vmalert/rules:ro
+    command:
+      - '--datasource.url=http://victoriametrics:8428'
+      - '--remoteRead.url=http://victoriametrics:8428'
+      - '--remoteWrite.url=http://victoriametrics:8428'
+      - '--notifier.url=http://alertmanager:9093'
+      - '--rule=/etc/vmalert/rules/*.yml'
+      - '--httpListenAddr=:8880'
+      - '--evaluationInterval=15s'
+    ports:
+      - "8880:8880"
+    networks:
+      - monitoring
+    depends_on:
+      - victoriametrics
+      - alertmanager
 
   grafana:
     image: grafana/grafana:latest
@@ -105,7 +124,7 @@ services:
     networks:
       - monitoring
     depends_on:
-      - prometheus
+      - victoriametrics
 
   alertmanager:
     image: prom/alertmanager:latest
@@ -143,32 +162,20 @@ EOF
 
 print_success "docker-compose.yml создан"
 
-# Create Prometheus configuration
-print_info "Создание конфигурации Prometheus..."
+# Create VictoriaMetrics scrape configuration
+print_info "Создание конфигурации VictoriaMetrics..."
 
-cat > ${INSTALL_DIR}/prometheus/prometheus.yml << 'EOF'
+cat > ${INSTALL_DIR}/victoriametrics/promscrape.yml << 'EOF'
 global:
   scrape_interval: 15s
-  evaluation_interval: 15s
   external_labels:
     monitor: 'mysql-monitoring'
 
-# Alertmanager configuration
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets:
-            - alertmanager:9093
-
-# Load rules
-rule_files:
-  - '/etc/prometheus/rules/*.yml'
-
 # Scrape configurations
 scrape_configs:
-  - job_name: 'prometheus'
+  - job_name: 'victoriametrics'
     static_configs:
-      - targets: ['localhost:9090']
+      - targets: ['localhost:8428']
 
   - job_name: 'mysql'
     static_configs:
@@ -192,12 +199,12 @@ scrape_configs:
           env: 'monitoring'
 EOF
 
-print_success "prometheus.yml создан"
+print_success "promscrape.yml создан"
 
 # Create MySQL alert rules
 print_info "Создание правил алертов для MySQL..."
 
-cat > ${INSTALL_DIR}/prometheus/rules/mysql_alerts.yml << 'EOF'
+cat > ${INSTALL_DIR}/vmalert/rules/mysql_alerts.yml << 'EOF'
 groups:
   - name: mysql_alerts
     interval: 30s
@@ -389,18 +396,19 @@ print_info "Создание provisioning для Grafana..."
 mkdir -p ${INSTALL_DIR}/grafana/provisioning/datasources
 mkdir -p ${INSTALL_DIR}/grafana/provisioning/dashboards
 
-cat > ${INSTALL_DIR}/grafana/provisioning/datasources/prometheus.yml << 'EOF'
+cat > ${INSTALL_DIR}/grafana/provisioning/datasources/victoriametrics.yml << 'EOF'
 apiVersion: 1
 
 datasources:
-  - name: Prometheus
+  - name: VictoriaMetrics
     type: prometheus
     access: proxy
-    url: http://prometheus:9090
+    url: http://victoriametrics:8428
     isDefault: true
     editable: true
     jsonData:
       timeInterval: "15s"
+      httpMethod: POST
 EOF
 
 cat > ${INSTALL_DIR}/grafana/provisioning/dashboards/default.yml << 'EOF'
@@ -423,7 +431,8 @@ print_success "Grafana provisioning создан"
 # Set permissions
 print_info "Установка прав доступа..."
 
-chown -R nobody:nobody ${INSTALL_DIR}/prometheus
+chown -R nobody:nobody ${INSTALL_DIR}/victoriametrics
+chown -R nobody:nobody ${INSTALL_DIR}/vmalert
 chown -R 472:472 ${INSTALL_DIR}/grafana
 chown -R nobody:nobody ${INSTALL_DIR}/alertmanager
 
@@ -441,8 +450,8 @@ print_success "Структура создана в: ${INSTALL_DIR}"
 echo ""
 echo "📝 СЛЕДУЮЩИЕ ШАГИ:"
 echo ""
-echo "1. Отредактируйте конфигурацию Prometheus:"
-echo "   ${INSTALL_DIR}/prometheus/prometheus.yml"
+echo "1. Отредактируйте конфигурацию VictoriaMetrics:"
+echo "   ${INSTALL_DIR}/victoriametrics/promscrape.yml"
 echo "   Замените YOUR_MYSQL_SERVER_IP на IP вашего MySQL сервера"
 echo ""
 echo "2. Установите exporters на MySQL сервере:"
@@ -450,10 +459,11 @@ echo "   - mysqld_exporter (порт 9104)"
 echo "   - node_exporter (порт 9100)"
 echo ""
 echo "3. Настройте firewall:"
-echo "   sudo firewall-cmd --permanent --add-port=${PROMETHEUS_PORT}/tcp"
+echo "   sudo firewall-cmd --permanent --add-port=${VICTORIAMETRICS_PORT}/tcp"
+echo "   sudo firewall-cmd --permanent --add-port=${VMALERT_PORT}/tcp"
 echo "   sudo firewall-cmd --permanent --add-port=${GRAFANA_PORT}/tcp"
-echo "   sudo firewall-cmd --permanent --add-port=${ALERTMANAGER_PORT}/tcp"
 echo "   sudo firewall-cmd --permanent --add-port=${NODE_EXPORTER_PORT}/tcp"
+echo "   sudo firewall-cmd --permanent --add-port=9093/tcp"
 echo "   sudo firewall-cmd --reload"
 echo ""
 echo "4. Запустите контейнеры:"
@@ -465,11 +475,18 @@ echo "   docker compose ps"
 echo "   docker compose logs -f"
 echo ""
 echo "6. Откройте в браузере:"
-echo "   Prometheus:    http://your-server:${PROMETHEUS_PORT}"
-echo "   Grafana:       http://your-server:${GRAFANA_PORT} (admin/admin)"
-echo "   Alertmanager:  http://your-server:${ALERTMANAGER_PORT}"
+echo "   VictoriaMetrics: http://your-server:${VICTORIAMETRICS_PORT}"
+echo "   vmalert:         http://your-server:${VMALERT_PORT}"
+echo "   Grafana:         http://your-server:${GRAFANA_PORT} (admin/admin)"
+echo "   Alertmanager:    http://your-server:9093"
 echo ""
 echo "7. Настройте Telegram алерты (опционально):"
 echo "   См. файл TELEGRAM_SETUP.txt"
+echo ""
+echo "💡 ПРЕИМУЩЕСТВА VictoriaMetrics:"
+echo "   ✓ До 7x меньше потребление RAM"
+echo "   ✓ До 7x меньше использование диска"
+echo "   ✓ Полная совместимость с Prometheus API и PromQL"
+echo "   ✓ Более быстрые запросы"
 echo ""
 print_success "Готово! 🎉"

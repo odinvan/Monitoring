@@ -1,7 +1,7 @@
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║                  ПОЛНОЕ РУКОВОДСТВО ПО МОНИТОРИНГУ MySQL                    ║
 ║                      Docker Compose Implementation                           ║
-║                  Oracle Linux 9.6 + MySQL 8.0.41 + Prometheus                ║
+║              Oracle Linux 9.6 + MySQL 8.0.41 + VictoriaMetrics               ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -33,16 +33,20 @@
 
 КОМПОНЕНТЫ:
 
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         МОНИТОРИНГ СЕРВЕР                               │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                  │
-│  │  Prometheus  │  │   Grafana    │  │ Alertmanager │                  │
-│  │    :9090     │  │    :3000     │  │    :9093     │                  │
-│  └──────────────┘  └──────────────┘  └──────────────┘                  │
-│         ▲                 │                  │                           │
-│         │                 │                  │                           │
-│         │                 ▼                  ▼                           │
-│         │         Data Visualization    Telegram Bot                    │
+┌──────────────────────────────────────────────────────────────────────────┐
+│                         МОНИТОРИНГ СЕРВЕР                                │
+│  ┌────────────────┐  ┌──────────┐  ┌──────────────┐                    │
+│  │ VictoriaMetrics│  │ vmalert  │  │   Grafana    │                    │
+│  │     :8428      │  │  :8880   │  │    :3000     │                    │
+│  └────────────────┘  └──────────┘  └──────────────┘                    │
+│         ▲                │                  │                            │
+│         │                │                  │                            │
+│         │                ▼                  ▼                            │
+│         │         Alertmanager      Data Visualization                  │
+│         │            :9093                                               │
+│         │                │                                               │
+│         │                ▼                                               │
+│         │          Telegram Bot                                         │
 │         │                                                                │
 └─────────┼────────────────────────────────────────────────────────────────┘
           │
@@ -82,16 +86,17 @@
 
 1. mysqld_exporter собирает метрики из MySQL каждые 15 секунд
 2. node_exporter собирает системные метрики
-3. Prometheus забирает (scrapes) метрики с обоих exporters
-4. Prometheus хранит метрики локально (retention: 15 дней)
-5. Prometheus оценивает правила алертов каждые 15 секунд
+3. VictoriaMetrics забирает (scrapes) метрики с обоих exporters
+4. VictoriaMetrics хранит метрики локально (retention: 15 дней)
+5. vmalert оценивает правила алертов каждые 15 секунд
 6. При срабатывании алертов → Alertmanager → Telegram
-7. Grafana запрашивает данные из Prometheus для визуализации
+7. Grafana запрашивает данные из VictoriaMetrics для визуализации
 
 СЕТЕВАЯ АРХИТЕКТУРА:
 
 Monitoring Server:
-• Порт 9090 - Prometheus Web UI
+• Порт 8428 - VictoriaMetrics HTTP API
+• Порт 8880 - vmalert Web UI
 • Порт 3000 - Grafana Web UI
 • Порт 9093 - Alertmanager Web UI
 • Порт 9100 - Node Exporter (мониторинг самого сервера)
@@ -104,13 +109,13 @@ MySQL Server:
 ХРАНЕНИЕ ДАННЫХ:
 
 Docker volumes (persistent):
-• prometheus_data - метрики Prometheus
+• victoriametrics_data - метрики VictoriaMetrics
 • grafana_data - дашборды и настройки Grafana
 • alertmanager_data - состояние алертов
 
 Конфигурационные файлы (bind mounts):
-• ./prometheus/prometheus.yml
-• ./prometheus/rules/*.yml
+• ./victoriametrics/promscrape.yml
+• ./vmalert/rules/*.yml
 • ./grafana/provisioning/
 • ./alertmanager/alertmanager.yml
 
@@ -191,15 +196,17 @@ sudo ./setup_docker_monitoring.sh
 
 /opt/monitoring/docker/
 ├── docker-compose.yml
-├── prometheus/
-│   ├── prometheus.yml
+├── victoriametrics/
+│   ├── promscrape.yml
+│   └── data/                    # Создается автоматически
+├── vmalert/
 │   ├── rules/
 │   │   └── mysql_alerts.yml
-│   └── data/                    # Создается автоматически
+│   └── templates/
 ├── grafana/
 │   ├── provisioning/
 │   │   ├── datasources/
-│   │   │   └── prometheus.yml
+│   │   │   └── victoriametrics.yml
 │   │   └── dashboards/
 │   │       └── default.yml
 │   └── data/                    # Создается автоматически
@@ -213,7 +220,8 @@ sudo ./setup_docker_monitoring.sh
 ШАГ 4.3: НАСТРОЙКА FIREWALL
 
 # Открытие портов
-sudo firewall-cmd --permanent --add-port=9090/tcp  # Prometheus
+sudo firewall-cmd --permanent --add-port=8428/tcp  # VictoriaMetrics
+sudo firewall-cmd --permanent --add-port=8880/tcp  # vmalert
 sudo firewall-cmd --permanent --add-port=3000/tcp  # Grafana
 sudo firewall-cmd --permanent --add-port=9093/tcp  # Alertmanager
 sudo firewall-cmd --permanent --add-port=9100/tcp  # Node Exporter
@@ -226,11 +234,11 @@ sudo firewall-cmd --list-ports
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-ШАГ 4.4: КОНФИГУРАЦИЯ PROMETHEUS
+ШАГ 4.4: КОНФИГУРАЦИЯ VICTORIAMETRICS
 
-Отредактируйте файл prometheus/prometheus.yml:
+Отредактируйте файл victoriametrics/promscrape.yml:
 
-sudo nano /opt/monitoring/docker/prometheus/prometheus.yml
+sudo nano /opt/monitoring/docker/victoriametrics/promscrape.yml
 
 Найдите и замените YOUR_MYSQL_SERVER_IP на реальный IP адрес вашего MySQL сервера:
 
@@ -281,15 +289,16 @@ sudo docker compose logs -f
 
 Откройте в браузере:
 
-• Prometheus:   http://your-monitoring-server:9090
-• Grafana:      http://your-monitoring-server:3000
-• Alertmanager: http://your-monitoring-server:9093
+• VictoriaMetrics: http://your-monitoring-server:8428
+• vmalert:         http://your-monitoring-server:8880
+• Grafana:         http://your-monitoring-server:3000
+• Alertmanager:    http://your-monitoring-server:9093
 
 Если не открывается - проверьте:
 1. Статус контейнеров: docker compose ps
 2. Логи: docker compose logs <service_name>
 3. Firewall: sudo firewall-cmd --list-ports
-4. Занятые порты: sudo netstat -tulpn | grep -E ':(9090|3000|9093)'
+4. Занятые порты: sudo netstat -tulpn | grep -E ':(8428|8880|3000|9093)'
 
 ═══════════════════════════════════════════════════════════════════════════════
 5. УСТАНОВКА MYSQL EXPORTER
@@ -461,14 +470,13 @@ sudo firewall-cmd --permanent --add-port=9100/tcp
 sudo firewall-cmd --reload
 
 ═══════════════════════════════════════════════════════════════════════════════
-7. КОНФИГУРАЦИЯ PROMETHEUS
+7. КОНФИГУРАЦИЯ VICTORIAMETRICS
 ═══════════════════════════════════════════════════════════════════════════════
 
 ОСНОВНЫЕ ПАРАМЕТРЫ:
 
 global:
   scrape_interval: 15s        # Частота сбора метрик
-  evaluation_interval: 15s    # Частота проверки правил алертов
 
 scrape_configs:
   - job_name: 'mysql'
@@ -478,21 +486,22 @@ scrape_configs:
 
 ПРОВЕРКА КОНФИГУРАЦИИ:
 
-# Проверка синтаксиса (внутри контейнера)
-sudo docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
+# Проверка синтаксиса (используя promtool)
+sudo docker run --rm -v /opt/monitoring/docker/victoriametrics:/config \
+  prom/prometheus:latest promtool check config /config/promscrape.yml
 
-# Перезагрузка конфигурации без рестарта (если включен --web.enable-lifecycle)
-curl -X POST http://localhost:9090/-/reload
+# Перезагрузка конфигурации
+sudo docker compose restart victoriametrics
 
-# Или рестарт контейнера
-sudo docker compose restart prometheus
+# Проверка логов
+sudo docker compose logs victoriametrics
 
 ПРОВЕРКА TARGETS:
 
-Откройте: http://your-monitoring-server:9090/targets
+Откройте: http://your-monitoring-server:8428/targets
 
 Все targets должны быть в состоянии "UP":
-✓ prometheus (localhost:9090)
+✓ victoriametrics (localhost:8428)
 ✓ mysql (mysql-server-ip:9104)
 ✓ node (mysql-server-ip:9100)
 ✓ node_exporter (node-exporter:9100)
@@ -501,7 +510,7 @@ sudo docker compose restart prometheus
 1. Проверьте доступность: curl http://target-ip:port/metrics
 2. Проверьте firewall
 3. Проверьте, что exporter запущен: systemctl status <exporter>
-4. Проверьте логи Prometheus: docker compose logs prometheus
+4. Проверьте логи VictoriaMetrics: docker compose logs victoriametrics
 
 ═══════════════════════════════════════════════════════════════════════════════
 8. КОНФИГУРАЦИЯ GRAFANA
@@ -526,8 +535,9 @@ URL: http://your-monitoring-server:3000
 4. Выберите "Prometheus"
 
 Настройки:
-• Name: Prometheus (или оставьте по умолчанию)
-• URL: http://prometheus:9090
+• Name: VictoriaMetrics (или оставьте по умолчанию)
+• Type: Prometheus
+• URL: http://victoriametrics:8428
 • Access: Server (default)
 • Scrape interval: 15s
 
@@ -535,8 +545,10 @@ URL: http://your-monitoring-server:3000
 
 Должно появиться зеленое сообщение: "Data source is working"
 
-ПРИМЕЧАНИЕ: Благодаря provisioning (grafana/provisioning/datasources/prometheus.yml),
+ПРИМЕЧАНИЕ: Благодаря provisioning (grafana/provisioning/datasources/victoriametrics.yml),
 data source должен быть добавлен автоматически при первом запуске.
+
+VictoriaMetrics полностью совместим с Prometheus API, поэтому используйте тип "Prometheus".
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1052,11 +1064,12 @@ docker compose top
 
 📚 ДОПОЛНИТЕЛЬНЫЕ РЕСУРСЫ:
 
-• Prometheus Documentation: https://prometheus.io/docs/
+• VictoriaMetrics Documentation: https://docs.victoriametrics.com/
+• VictoriaMetrics GitHub: https://github.com/VictoriaMetrics/VictoriaMetrics
+• MetricsQL Guide: https://docs.victoriametrics.com/MetricsQL.html
 • Grafana Documentation: https://grafana.com/docs/
 • mysqld_exporter: https://github.com/prometheus/mysqld_exporter
 • node_exporter: https://github.com/prometheus/node_exporter
-• PromQL Guide: https://prometheus.io/docs/prometheus/latest/querying/basics/
 • Grafana Dashboards: https://grafana.com/grafana/dashboards/
 
 ═══════════════════════════════════════════════════════════════════════════════
