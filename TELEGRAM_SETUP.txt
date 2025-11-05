@@ -1,0 +1,318 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    НАСТРОЙКА TELEGRAM АЛЕРТОВ                                ║
+║                  Alertmanager + Telegram Bot Integration                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+⏱️  ВРЕМЯ НАСТРОЙКИ: ~5 минут
+🎯 РЕЗУЛЬТАТ: Получение алертов от Prometheus в Telegram
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📱 ШАГ 1: СОЗДАНИЕ TELEGRAM БОТА
+
+1.1. Откройте Telegram и найдите @BotFather
+
+1.2. Отправьте команду:
+   /newbot
+
+1.3. BotFather попросит указать:
+   • Имя бота (например: "MySQL Monitoring Bot")
+   • Username бота (должен заканчиваться на 'bot', например: "mysql_monitor_bot")
+
+1.4. После создания вы получите BOT TOKEN вида:
+   123456789:ABCdefGHIjklMNOpqrsTUVwxyz
+
+   ⚠️  ВАЖНО: Сохраните этот токен! Он понадобится для конфигурации.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🆔 ШАГ 2: ПОЛУЧЕНИЕ CHAT_ID
+
+Есть несколько способов получить Chat ID:
+
+СПОСОБ 1 (Рекомендуется) - через @userinfobot:
+
+   1. Найдите в Telegram: @userinfobot
+   2. Отправьте ему любое сообщение или команду /start
+   3. Бот вернет ваш Chat ID (число, например: 123456789)
+
+СПОСОБ 2 - через API Telegram:
+
+   1. Отправьте любое сообщение вашему боту (найдите его по username)
+   2. Откройте в браузере:
+      https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates
+      
+      Замените <YOUR_BOT_TOKEN> на токен из Шага 1
+   
+   3. В ответе найдите: "chat":{"id":123456789
+      Это и есть ваш Chat ID
+
+СПОСОБ 3 - для группового чата:
+
+   1. Добавьте бота в группу
+   2. Отправьте любое сообщение в группу
+   3. Используйте API метод getUpdates (как в способе 2)
+   4. Chat ID группы будет отрицательным числом (например: -987654321)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+⚙️ ШАГ 3: НАСТРОЙКА ALERTMANAGER
+
+3.1. Откройте конфигурационный файл:
+   
+   sudo nano /opt/monitoring/docker/alertmanager/alertmanager.yml
+
+3.2. Найдите секцию с Telegram и замените значения:
+
+   receivers:
+     - name: 'telegram'
+       telegram_configs:
+         - bot_token: 'YOUR_BOT_TOKEN'        # ← Вставьте ваш BOT TOKEN
+           chat_id: YOUR_CHAT_ID              # ← Вставьте ваш CHAT ID (число без кавычек)
+
+   Пример после замены:
+
+   receivers:
+     - name: 'telegram'
+       telegram_configs:
+         - bot_token: '123456789:ABCdefGHIjklMNOpqrsTUVwxyz'
+           chat_id: 987654321
+
+3.3. Сохраните файл:
+   • Nano: Ctrl+O, Enter, Ctrl+X
+   • Vim: :wq
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🔄 ШАГ 4: ПЕРЕЗАПУСК ALERTMANAGER
+
+4.1. Перезапустите контейнер Alertmanager:
+
+   cd /opt/monitoring/docker
+   sudo docker compose restart alertmanager
+
+4.2. Проверьте логи:
+
+   sudo docker compose logs -f alertmanager
+
+   Вы должны увидеть:
+   ✓ "Server listening on address"
+   ✓ Без ошибок о конфигурации
+
+═══════════════════════════════════════════════════════════════════════════════
+
+✅ ШАГ 5: ТЕСТИРОВАНИЕ
+
+5.1. СПОСОБ 1: Отправка тестового алерта через Alertmanager API
+
+   Выполните команду (замените YOUR_SERVER на IP вашего сервера мониторинга):
+
+   curl -H "Content-Type: application/json" -d '[{
+     "labels": {
+       "alertname": "TestAlert",
+       "severity": "warning",
+       "instance": "test"
+     },
+     "annotations": {
+       "summary": "Тестовый алерт",
+       "description": "Это тестовое уведомление для проверки Telegram интеграции"
+     }
+   }]' http://YOUR_SERVER:9093/api/v1/alerts
+
+   Пример:
+   curl -H "Content-Type: application/json" -d '[{
+     "labels": {
+       "alertname": "TestAlert",
+       "severity": "warning",
+       "instance": "test"
+     },
+     "annotations": {
+       "summary": "Тестовый алерт",
+       "description": "Это тестовое уведомление для проверки Telegram интеграции"
+     }
+   }]' http://192.168.1.100:9093/api/v1/alerts
+
+5.2. СПОСОБ 2: Создание реального алерта (временная остановка mysqld_exporter)
+
+   На MySQL сервере:
+   sudo systemctl stop mysqld_exporter
+   
+   Подождите 1-2 минуты - должен прийти алерт "MySQLDown"
+   
+   Запустите обратно:
+   sudo systemctl start mysqld_exporter
+
+5.3. Проверьте Telegram - вы должны получить уведомление!
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📋 ФОРМАТ АЛЕРТОВ
+
+Алерты будут приходить в формате:
+
+┌─────────────────────────────────────────┐
+│ WARNING ⚠️ MySQLTooManyConnections      │
+│                                         │
+│ Instance: mysql-prod                    │
+│ Status: firing                          │
+│                                         │
+│ Слишком много подключений к MySQL       │
+│                                         │
+│ Details:                                │
+│ Использовано 85% от максимального       │
+│ количества подключений.                 │
+│                                         │
+│ Time: 2025-10-31 14:30:00              │
+└─────────────────────────────────────────┘
+
+Цветовые индикаторы:
+🔴 CRITICAL - критичные проблемы (MySQL down, репликация остановлена)
+⚠️  WARNING - предупреждения (высокая нагрузка, медленные запросы)
+ℹ️  INFO - информационные сообщения (перезапуск MySQL)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🔧 ДОПОЛНИТЕЛЬНАЯ НАСТРОЙКА
+
+ИЗМЕНЕНИЕ ГРУППИРОВКИ АЛЕРТОВ:
+
+По умолчанию алерты группируются по alertname, cluster, service.
+Изменить можно в alertmanager.yml:
+
+route:
+  group_by: ['alertname', 'instance']  # Группировка по имени и инстансу
+  group_wait: 10s                      # Ожидание перед отправкой первого алерта
+  group_interval: 10s                  # Интервал между группами
+  repeat_interval: 12h                 # Повтор алерта каждые 12 часов
+
+ИЗМЕНЕНИЕ ИНТЕРВАЛА ПОВТОРОВ:
+
+Чтобы алерты повторялись чаще:
+
+  repeat_interval: 4h   # Повтор каждые 4 часа
+
+РАЗНЫЕ ПОЛУЧАТЕЛИ ДЛЯ РАЗНЫХ SEVERITY:
+
+receivers:
+  - name: 'telegram-critical'
+    telegram_configs:
+      - bot_token: 'YOUR_BOT_TOKEN'
+        chat_id: ADMIN_CHAT_ID
+  
+  - name: 'telegram-warning'
+    telegram_configs:
+      - bot_token: 'YOUR_BOT_TOKEN'
+        chat_id: TEAM_CHAT_ID
+
+route:
+  routes:
+    - match:
+        severity: critical
+      receiver: telegram-critical
+    
+    - match:
+        severity: warning
+      receiver: telegram-warning
+
+КАСТОМИЗАЦИЯ СООБЩЕНИЙ:
+
+Отредактируйте message template в alertmanager.yml:
+
+message: |
+  🚨 <b>{{ .Labels.alertname }}</b>
+  
+  <b>Сервер:</b> {{ .Labels.instance }}
+  <b>Severity:</b> {{ .Labels.severity }}
+  <b>Status:</b> {{ .Status }}
+  
+  {{ .Annotations.description }}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🆘 TROUBLESHOOTING
+
+ПРОБЛЕМА: Алерты не приходят
+
+✓ Проверьте BOT_TOKEN и CHAT_ID в конфигурации
+✓ Убедитесь, что вы отправили /start вашему боту
+✓ Проверьте логи: sudo docker compose logs alertmanager
+✓ Проверьте, что бот не заблокирован в Telegram
+✓ Проверьте firewall (порт 9093 должен быть открыт)
+
+ПРОБЛЕМА: Бот не отвечает на /start
+
+✓ Убедитесь, что токен правильный
+✓ Проверьте бота через: https://api.telegram.org/bot<TOKEN>/getMe
+✓ Попробуйте создать нового бота
+
+ПРОБЛЕМА: Алерты дублируются
+
+✓ Проверьте repeat_interval в конфигурации
+✓ Проверьте, нет ли duplicate правил в prometheus/rules/
+
+ПРОБЛЕМА: Не приходит resolved уведомление
+
+Добавьте в alertmanager.yml:
+
+  send_resolved: true
+
+Пример:
+telegram_configs:
+  - bot_token: 'YOUR_BOT_TOKEN'
+    chat_id: YOUR_CHAT_ID
+    send_resolved: true
+
+ПРОБЛЕМА: Ошибка "Bad Request: chat not found"
+
+✓ Убедитесь, что Chat ID правильный (число без кавычек)
+✓ Отправьте /start вашему боту
+✓ Для группы: убедитесь, что бот добавлен в группу
+
+ТЕСТИРОВАНИЕ СВЯЗИ С TELEGRAM API:
+
+docker compose exec alertmanager wget -qO- \
+  "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getMe"
+
+ПРОВЕРКА ДОСТУПНОСТИ API:
+
+docker compose exec alertmanager ping -c 3 api.telegram.org
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📊 ПРИМЕРЫ АЛЕРТОВ
+
+Вы будете получать уведомления о:
+
+🔴 CRITICAL:
+• MySQL сервер недоступен (MySQLDown)
+• Репликация остановлена (MySQLReplicationStopped)
+• Диск заполнен более чем на 95%
+
+⚠️  WARNING:
+• Много подключений (>80% от максимума)
+• Медленные запросы
+• Высокая загрузка CPU (>80%)
+• Высокое использование памяти (>90%)
+• Задержка репликации
+• Низкая эффективность InnoDB Buffer Pool
+
+ℹ️  INFO:
+• MySQL был перезапущен
+• Изменение конфигурации
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🎉 ГОТОВО!
+
+Теперь вы будете получать уведомления о всех важных событиях в вашей MySQL
+инфраструктуре прямо в Telegram!
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📚 ДОПОЛНИТЕЛЬНЫЕ РЕСУРСЫ:
+
+• Telegram Bot API: https://core.telegram.org/bots/api
+• Alertmanager Config: https://prometheus.io/docs/alerting/latest/configuration/
+• Создание правил алертов: prometheus/rules/mysql_alerts.yml
+
+═══════════════════════════════════════════════════════════════════════════════

@@ -1,0 +1,257 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                  MySQL PERFORMANCE MONITORING - QUICK START                  ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+📋 ШАГ 1: ДИАГНОСТИКА (5 минут)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+chmod +x mysql_health_check.sh
+sudo ./mysql_health_check.sh
+
+Результат: Вы узнаете текущее состояние MySQL и готовность к мониторингу
+
+
+📋 ШАГ 2: ВЫБОР РЕШЕНИЯ (10 минут)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Прочитайте: COMPARISON_AND_RECOMMENDATIONS.md
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Вариант A: Prometheus + Grafana (РЕКОМЕНДУЕТСЯ)                            │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ ✓ Лучшая визуализация                                                      │
+│ ✓ Высокая производительность                                               │
+│ ✓ Готовые дашборды                                                         │
+│ ⏱ Время установки: 1-2 часа                                                │
+│ 💾 RAM: ~500 MB                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Вариант B: Zabbix 6.0.25 (БЫСТРЫЙ СТАРТ)                                   │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ ✓ Уже установлен у вас                                                     │
+│ ✓ Простая настройка                                                        │
+│ ✓ Встроенный алертинг                                                      │
+│ ⏱ Время установки: 30 минут                                                │
+│ 💾 RAM: ~1 GB                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Вариант C: ELK Stack (ДЛЯ АНАЛИЗА ЛОГОВ)                                   │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ ✓ Elasticsearch уже есть                                                    │
+│ ✓ Отличный анализ логов                                                    │
+│ ✓ Корреляция метрик и логов                                                │
+│ ⏱ Время установки: 2-3 часа                                                │
+│ 💾 RAM: ~2-4 GB                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+📋 ШАГ 3: УСТАНОВКА (30 минут - 2 часа)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+╔═════════════════════════════════════════════════════════════════════════════╗
+║  ВАРИАНТ A: PROMETHEUS + GRAFANA                                            ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+
+1. Запустите автоматическую установку:
+   
+   chmod +x mysql_monitoring_setup.sh
+   sudo ./mysql_monitoring_setup.sh
+
+2. Создайте MySQL пользователя:
+   
+   # Сначала измените пароль в файле!
+   nano create_mysql_exporter_user.sql
+   
+   # Затем выполните скрипт
+   mysql -u root -p < create_mysql_exporter_user.sql
+
+3. Обновите пароль в конфигурации:
+   
+   sudo nano /etc/.mysqld_exporter.cnf
+   # Измените строку: password=ВАШ_ПАРОЛЬ
+
+4. Запустите сервисы:
+   
+   sudo systemctl start prometheus
+   sudo systemctl start mysqld_exporter  
+   sudo systemctl start grafana-server
+   
+   # Проверка
+   sudo systemctl status prometheus mysqld_exporter grafana-server
+
+5. Откройте браузер:
+   
+   Grafana:         http://ВАШ_IP:3000  (admin/admin)
+   Prometheus:      http://ВАШ_IP:9090
+   MySQL Exporter:  http://ВАШ_IP:9104/metrics
+
+6. Настройте Grafana:
+   
+   • Add data source → Prometheus (http://localhost:9090)
+   • Import dashboard → ID: 7362  (MySQL Overview)
+   • Import dashboard → ID: 14057 (MySQL InnoDB Metrics)
+
+✅ ГОТОВО!
+
+
+╔═════════════════════════════════════════════════════════════════════════════╗
+║  ВАРИАНТ B: ZABBIX                                                          ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+
+Следуйте инструкции в файле: zabbix_mysql_monitoring.md
+
+Краткие шаги:
+   
+1. sudo dnf install -y zabbix-agent2 zabbix-agent2-plugin-mysql
+
+2. Создайте пользователя MySQL (см. zabbix_mysql_monitoring.md)
+
+3. Настройте /etc/zabbix/zabbix_agent2.d/mysql.conf
+
+4. sudo systemctl enable zabbix-agent2 && sudo systemctl start zabbix-agent2
+
+5. В Zabbix Web UI: добавьте хост и линкуйте шаблон "MySQL by Zabbix agent 2"
+
+✅ ГОТОВО!
+
+
+╔═════════════════════════════════════════════════════════════════════════════╗
+║  ВАРИАНТ C: ELK STACK                                                       ║
+╚═════════════════════════════════════════════════════════════════════════════╝
+
+Следуйте инструкции в файле: elk_mysql_monitoring.md
+
+Краткие шаги:
+
+1. sudo dnf install -y metricbeat kibana
+
+2. sudo metricbeat modules enable mysql
+
+3. Настройте /etc/metricbeat/modules.d/mysql.yml
+
+4. Создайте пользователя MySQL (см. elk_mysql_monitoring.md)
+
+5. sudo metricbeat setup --dashboards
+
+6. sudo systemctl enable metricbeat kibana
+   sudo systemctl start metricbeat kibana
+
+7. Откройте Kibana: http://ВАШ_IP:5601
+
+✅ ГОТОВО!
+
+
+📋 ШАГ 4: ПРОВЕРКА (5 минут)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Prometheus + Grafana:
+   curl http://localhost:9104/metrics | grep mysql_up
+   # Должно быть: mysql_up 1
+
+Zabbix:
+   zabbix_agent2 -t mysql.ping
+   # Должно быть: mysql.ping [t|1]
+
+ELK:
+   sudo metricbeat test modules mysql
+   curl "http://localhost:9200/_cat/indices/metricbeat-*?v"
+
+
+📋 ШАГ 5: НАСТРОЙКА АЛЕРТОВ (15 минут)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Настройте уведомления для:
+   ✓ MySQL down
+   ✓ Connections > 80% от max_connections
+   ✓ Slow queries > 100 за 5 минут
+   ✓ Replication lag > 30 секунд (если есть репликация)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 КЛЮЧЕВЫЕ МЕТРИКИ ДЛЯ МОНИТОРИНГА
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+КРИТИЧНЫЕ:
+   • Uptime                  - доступность БД
+   • Connections             - текущие подключения
+   • Queries per second      - нагрузка
+   • Slow queries            - проблемные запросы
+   • Threads running         - активные потоки
+   • InnoDB buffer pool      - использование памяти
+   • Disk I/O                - операции чтения/записи
+
+ВАЖНЫЕ:
+   • Table locks
+   • Temporary tables
+   • Query cache hit ratio
+   • Connection errors
+   • Replication lag (если используется)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📚 ФАЙЛЫ В КОМПЛЕКТЕ
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+НАЧНИТЕ С ЭТОГО ⭐
+   README.md                            - Главное руководство
+   COMPARISON_AND_RECOMMENDATIONS.md    - Сравнение всех решений
+   QUICKSTART.txt                       - Эта шпаргалка
+
+ДИАГНОСТИКА
+   mysql_health_check.sh               - Проверка состояния MySQL
+
+PROMETHEUS + GRAFANA
+   mysql_monitoring_setup.sh           - Автоматическая установка
+   create_mysql_exporter_user.sql      - SQL для создания пользователя
+   mysql_monitoring.cnf                - Настройки MySQL
+
+ZABBIX
+   zabbix_mysql_monitoring.md          - Инструкция по настройке
+
+ELK STACK
+   elk_mysql_monitoring.md             - Инструкция по настройке
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔧 TROUBLESHOOTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Сервис не запускается:
+   sudo systemctl status СЕРВИС
+   sudo journalctl -u СЕРВИС -f
+
+MySQL пользователь не работает:
+   mysql -u USERNAME -p -e "SHOW STATUS"
+
+Firewall блокирует:
+   sudo firewall-cmd --list-ports
+   sudo firewall-cmd --permanent --add-port=ПОРТ/tcp
+   sudo firewall-cmd --reload
+
+Нет данных в мониторинге:
+   1. Проверьте логи сервиса
+   2. Проверьте MySQL пользователя
+   3. Проверьте network connectivity
+   4. Проверьте конфигурационные файлы
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎓 ПОЛЕЗНЫЕ ССЫЛКИ
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Prometheus:  https://prometheus.io/docs/
+Grafana:     https://grafana.com/docs/
+Zabbix:      https://www.zabbix.com/documentation/6.0/
+Elastic:     https://www.elastic.co/guide/
+MySQL:       https://dev.mysql.com/doc/refman/8.0/en/performance-schema.html
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💡 СОВЕТ: Для детальной информации читайте соответствующие .md файлы!
+
+🎉 Успешного мониторинга!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

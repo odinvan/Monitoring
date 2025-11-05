@@ -1,0 +1,363 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                      ИНДЕКС ФАЙЛОВ МОНИТОРИНГА MySQL                         ║
+║                          Docker Compose Solution                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+═══════════════════════════════════════════════════════════════════════════════
+📁 СТРУКТУРА ФАЙЛОВ
+═══════════════════════════════════════════════════════════════════════════════
+
+📋 ДОКУМЕНТАЦИЯ
+═══════════════════════════════════════════════════════════════════════════════
+
+1. README.md
+   └─ Главная страница с обзором решения и быстрыми ссылками
+   
+2. QUICKSTART_DOCKER.txt ⭐ НАЧНИТЕ ЗДЕСЬ
+   └─ Пошаговая инструкция для быстрого старта (10 минут)
+   └─ Использование: Первая установка системы мониторинга
+   
+3. DOCKER_SETUP_GUIDE.md 📖 ПОЛНОЕ РУКОВОДСТВО
+   └─ Подробная документация по всем компонентам
+   └─ Использование: Детальная информация, troubleshooting, best practices
+   
+4. TELEGRAM_SETUP.txt 💬
+   └─ Настройка Telegram бота и алертов
+   └─ Использование: После основной установки для включения уведомлений
+   
+5. COMPARISON_AND_RECOMMENDATIONS.md
+   └─ Сравнение различных подходов к мониторингу
+   └─ Использование: Для понимания выбора решения
+
+6. INDEX.txt (этот файл)
+   └─ Навигация по всем файлам проекта
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🔧 УСТАНОВОЧНЫЕ СКРИПТЫ
+═══════════════════════════════════════════════════════════════════════════════
+
+МОНИТОРИНГ СЕРВЕР:
+
+7. setup_docker_monitoring.sh ⭐
+   └─ Автоматическая установка Docker-стека на сервере мониторинга
+   └─ Создает структуру директорий, docker-compose.yml и конфигурации
+   └─ Выполнить на: Сервере мониторинга
+   └─ Команда: chmod +x setup_docker_monitoring.sh && sudo ./setup_docker_monitoring.sh
+
+MySQL СЕРВЕР:
+
+8. install_mysql_exporter.sh
+   └─ Установка mysqld_exporter для сбора метрик MySQL
+   └─ Выполнить на: MySQL сервере
+   └─ Команда: chmod +x install_mysql_exporter.sh && sudo ./install_mysql_exporter.sh
+
+9. install_node_exporter.sh
+   └─ Установка node_exporter для сбора системных метрик
+   └─ Выполнить на: MySQL сервере
+   └─ Команда: chmod +x install_node_exporter.sh && sudo ./install_node_exporter.sh
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📊 КОНФИГУРАЦИОННЫЕ ФАЙЛЫ
+═══════════════════════════════════════════════════════════════════════════════
+
+Эти файлы создаются автоматически скриптом setup_docker_monitoring.sh
+в директории /opt/monitoring/docker/
+
+10. docker-compose.yml
+    └─ Определяет все контейнеры и их настройки
+    └─ Местоположение: /opt/monitoring/docker/docker-compose.yml
+
+11. prometheus/prometheus.yml
+    └─ Конфигурация Prometheus (targets, scrape configs)
+    └─ Местоположение: /opt/monitoring/docker/prometheus/prometheus.yml
+    └─ Редактирование: ОБЯЗАТЕЛЬНО - замените YOUR_MYSQL_SERVER_IP
+
+12. prometheus/rules/mysql_alerts.yml
+    └─ Правила алертов для MySQL и системы
+    └─ Местоположение: /opt/monitoring/docker/prometheus/rules/mysql_alerts.yml
+    └─ Редактирование: Опционально - для кастомизации алертов
+
+13. alertmanager/alertmanager.yml
+    └─ Конфигурация Alertmanager и Telegram
+    └─ Местоположение: /opt/monitoring/docker/alertmanager/alertmanager.yml
+    └─ Редактирование: ОБЯЗАТЕЛЬНО для Telegram - BOT_TOKEN и CHAT_ID
+
+14. grafana/provisioning/datasources/prometheus.yml
+    └─ Автоматическая настройка Prometheus data source в Grafana
+    └─ Местоположение: /opt/monitoring/docker/grafana/provisioning/datasources/
+
+15. grafana/provisioning/dashboards/default.yml
+    └─ Автоматическая настройка папки дашбордов
+    └─ Местоположение: /opt/monitoring/docker/grafana/provisioning/dashboards/
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🎯 QUICK START - ПОРЯДОК ДЕЙСТВИЙ
+═══════════════════════════════════════════════════════════════════════════════
+
+ШАГ 1: Подготовка
+  □ Прочитать: README.md
+  □ Убедиться в наличии Docker на сервере мониторинга
+
+ШАГ 2: Установка мониторинг сервера
+  □ Следовать: QUICKSTART_DOCKER.txt (Шаг 1)
+  □ Запустить: setup_docker_monitoring.sh
+  □ Отредактировать: prometheus/prometheus.yml (заменить IP)
+
+ШАГ 3: Установка MySQL экспортеров
+  □ Следовать: QUICKSTART_DOCKER.txt (Шаг 2)
+  □ Создать MySQL пользователя exporter
+  □ Запустить: install_mysql_exporter.sh
+  □ Запустить: install_node_exporter.sh
+
+ШАГ 4: Запуск мониторинга
+  □ Следовать: QUICKSTART_DOCKER.txt (Шаг 4)
+  □ Команда: docker compose up -d
+  □ Проверить: http://your-server:9090/targets
+
+ШАГ 5: Настройка Grafana
+  □ Следовать: QUICKSTART_DOCKER.txt (Шаг 5)
+  □ Войти: http://your-server:3000 (admin/admin)
+  □ Импортировать дашборды: 7362, 14057, 1860
+
+ШАГ 6: Настройка Telegram (опционально)
+  □ Следовать: TELEGRAM_SETUP.txt
+  □ Создать бота через @BotFather
+  □ Отредактировать: alertmanager/alertmanager.yml
+  □ Перезапустить: docker compose restart alertmanager
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📖 КОГДА ИСПОЛЬЗОВАТЬ КАКОЙ ФАЙЛ
+═══════════════════════════════════════════════════════════════════════════════
+
+СИТУАЦИЯ                                    | ФАЙЛ ДЛЯ ИСПОЛЬЗОВАНИЯ
+═══════════════════════════════════════════════════════════════════════════════
+Первая установка, быстрый старт             | QUICKSTART_DOCKER.txt ⭐
+Нужна детальная информация                  | DOCKER_SETUP_GUIDE.md
+Настройка Telegram уведомлений              | TELEGRAM_SETUP.txt
+Проблемы с установкой или работой           | DOCKER_SETUP_GUIDE.md (раздел 12)
+Нужно понять, почему выбран Docker          | COMPARISON_AND_RECOMMENDATIONS.md
+Забыл, какие файлы есть в проекте           | INDEX.txt (этот файл)
+Нужно изменить правила алертов              | DOCKER_SETUP_GUIDE.md (раздел 10)
+Создание собственных дашбордов              | DOCKER_SETUP_GUIDE.md (раздел 11)
+Настройка backup                            | DOCKER_SETUP_GUIDE.md (раздел 13)
+Best practices и рекомендации               | DOCKER_SETUP_GUIDE.md (раздел 14)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🔗 ПОЛЕЗНЫЕ URL (после установки)
+═══════════════════════════════════════════════════════════════════════════════
+
+Замените YOUR_SERVER на IP или hostname вашего сервера мониторинга:
+
+• Prometheus Web UI:     http://YOUR_SERVER:9090
+• Prometheus Targets:    http://YOUR_SERVER:9090/targets
+• Prometheus Alerts:     http://YOUR_SERVER:9090/alerts
+• Prometheus Graph:      http://YOUR_SERVER:9090/graph
+
+• Grafana:               http://YOUR_SERVER:3000
+  Логин: admin
+  Пароль: admin (смените при первом входе!)
+
+• Alertmanager:          http://YOUR_SERVER:9093
+
+• MySQL Exporter:        http://MYSQL_SERVER:9104/metrics
+• Node Exporter:         http://MYSQL_SERVER:9100/metrics
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📊 ИМПОРТ ДАШБОРДОВ GRAFANA
+═══════════════════════════════════════════════════════════════════════════════
+
+В Grafana: Create → Import → Enter ID:
+
+MySQL Дашборды:
+  7362  - MySQL Overview (главный дашборд) ⭐
+  14057 - MySQL InnoDB Metrics
+  6239  - MySQL Exporter Quickstart
+
+System Дашборды:
+  1860  - Node Exporter Full (рекомендуется) ⭐
+  11074 - Node Exporter for Prometheus (альтернативный)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🆘 TROUBLESHOOTING - БЫСТРЫЕ ССЫЛКИ
+═══════════════════════════════════════════════════════════════════════════════
+
+ПРОБЛЕМА                          | ГДЕ НАЙТИ РЕШЕНИЕ
+═══════════════════════════════════════════════════════════════════════════════
+Контейнеры не запускаются         | DOCKER_SETUP_GUIDE.md → раздел 12
+Target в состоянии DOWN            | DOCKER_SETUP_GUIDE.md → раздел 12
+Grafana не показывает данные       | DOCKER_SETUP_GUIDE.md → раздел 12
+Алерты не приходят в Telegram      | TELEGRAM_SETUP.txt → TROUBLESHOOTING
+mysqld_exporter не подключается    | DOCKER_SETUP_GUIDE.md → раздел 12
+Высокое использование диска        | DOCKER_SETUP_GUIDE.md → раздел 12
+
+═══════════════════════════════════════════════════════════════════════════════
+
+💡 ПОЛЕЗНЫЕ КОМАНДЫ
+═══════════════════════════════════════════════════════════════════════════════
+
+DOCKER:
+  cd /opt/monitoring/docker
+  sudo docker compose up -d              # Запуск
+  sudo docker compose down               # Остановка
+  sudo docker compose restart            # Перезапуск
+  sudo docker compose ps                 # Статус
+  sudo docker compose logs -f            # Логи всех контейнеров
+  sudo docker compose logs prometheus    # Логи конкретного контейнера
+
+MYSQL EXPORTER:
+  sudo systemctl status mysqld_exporter
+  sudo systemctl start mysqld_exporter
+  sudo systemctl restart mysqld_exporter
+  sudo journalctl -u mysqld_exporter -f
+  curl http://localhost:9104/metrics | head -20
+
+NODE EXPORTER:
+  sudo systemctl status node_exporter
+  sudo systemctl start node_exporter
+  curl http://localhost:9100/metrics | head -20
+
+ПРОВЕРКА:
+  # Targets в Prometheus
+  curl http://localhost:9090/api/v1/targets | jq .
+  
+  # Тестовый запрос в Prometheus
+  curl 'http://localhost:9090/api/v1/query?query=mysql_up'
+  
+  # Отправка тестового алерта
+  curl -H "Content-Type: application/json" -d '[{
+    "labels": {"alertname":"Test","severity":"warning"},
+    "annotations": {"summary":"Test alert"}
+  }]' http://localhost:9093/api/v1/alerts
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📦 СТРУКТУРА ПРОЕКТА НА ДИСКЕ
+═══════════════════════════════════════════════════════════════════════════════
+
+После установки структура будет выглядеть так:
+
+/opt/monitoring/docker/
+├── docker-compose.yml
+├── prometheus/
+│   ├── prometheus.yml
+│   ├── rules/
+│   │   └── mysql_alerts.yml
+│   └── data/                    # Docker volume
+│       └── <prometheus data>
+├── grafana/
+│   ├── provisioning/
+│   │   ├── datasources/
+│   │   │   └── prometheus.yml
+│   │   └── dashboards/
+│   │       └── default.yml
+│   └── data/                    # Docker volume
+│       └── <grafana data>
+└── alertmanager/
+    ├── alertmanager.yml
+    ├── templates/
+    └── data/                    # Docker volume
+        └── <alertmanager data>
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🔐 БЕЗОПАСНОСТЬ
+═══════════════════════════════════════════════════════════════════════════════
+
+ОБЯЗАТЕЛЬНО:
+  □ Смените пароль Grafana после первого входа
+  □ Используйте сильный пароль для MySQL пользователя exporter
+  □ Настройте firewall для ограничения доступа к портам
+  □ Регулярно обновляйте Docker images
+
+РЕКОМЕНДУЕТСЯ:
+  □ Настройте HTTPS через reverse proxy (nginx/traefik)
+  □ Используйте OAuth для Grafana
+  □ Ограничьте доступ к Prometheus и Alertmanager
+  □ Настройте backup конфигураций
+
+═══════════════════════════════════════════════════════════════════════════════
+
+📞 ПОДДЕРЖКА И РЕСУРСЫ
+═══════════════════════════════════════════════════════════════════════════════
+
+Официальная документация:
+  • Prometheus: https://prometheus.io/docs/
+  • Grafana: https://grafana.com/docs/
+  • Docker: https://docs.docker.com/
+
+GitHub репозитории:
+  • Prometheus: https://github.com/prometheus/prometheus
+  • mysqld_exporter: https://github.com/prometheus/mysqld_exporter
+  • node_exporter: https://github.com/prometheus/node_exporter
+  • Grafana: https://github.com/grafana/grafana
+
+Community:
+  • Prometheus Slack: https://prometheus.io/community/
+  • Grafana Community: https://community.grafana.com/
+
+Дашборды Grafana:
+  • https://grafana.com/grafana/dashboards/
+
+═══════════════════════════════════════════════════════════════════════════════
+
+✅ ЧЕКЛИСТ ГОТОВНОСТИ
+═══════════════════════════════════════════════════════════════════════════════
+
+МОНИТОРИНГ СЕРВЕР:
+  □ Docker установлен и запущен
+  □ setup_docker_monitoring.sh выполнен
+  □ prometheus/prometheus.yml отредактирован (IP адрес)
+  □ Firewall настроен (9090, 3000, 9093, 9100)
+  □ docker compose up -d выполнен
+  □ Все контейнеры в состоянии "Up"
+  □ Prometheus доступен: http://your-server:9090
+  □ Grafana доступна: http://your-server:3000
+
+MySQL СЕРВЕР:
+  □ MySQL пользователь exporter создан
+  □ install_mysql_exporter.sh выполнен
+  □ install_node_exporter.sh выполнен
+  □ /etc/mysqld_exporter.cnf отредактирован
+  □ Сервисы запущены и enabled
+  □ Метрики доступны: curl http://localhost:9104/metrics
+  □ Метрики доступны: curl http://localhost:9100/metrics
+  □ Firewall настроен (9104, 9100)
+
+PROMETHEUS:
+  □ Targets проверены: http://your-server:9090/targets
+  □ Все targets в состоянии "UP"
+  □ Алерты загружены: http://your-server:9090/alerts
+
+GRAFANA:
+  □ Первый вход выполнен (пароль изменен)
+  □ Data source Prometheus добавлен
+  □ Data source работает (зеленый статус)
+  □ Дашборды импортированы (7362, 14057, 1860)
+  □ Дашборды показывают данные
+
+TELEGRAM (опционально):
+  □ Бот создан через @BotFather
+  □ BOT_TOKEN получен
+  □ CHAT_ID получен
+  □ alertmanager/alertmanager.yml отредактирован
+  □ Alertmanager перезапущен
+  □ Тестовый алерт получен
+
+═══════════════════════════════════════════════════════════════════════════════
+
+🎉 ГОТОВО!
+
+Если все чекбоксы отмечены - поздравляем! У вас настроен полноценный
+мониторинг MySQL с красивыми дашбордами и алертами в Telegram!
+
+═══════════════════════════════════════════════════════════════════════════════
+
+Дата создания документации: Октябрь 2025
+Версия: 1.0
